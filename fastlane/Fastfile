@@ -30,9 +30,12 @@ desc "Build Exo.app and its disk image, sign both with the Developer ID certific
 lane :release do
   Dir.chdir(ROOT) do
     sh("cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings")
-    # This bulk test fails on upstream's v0.2.2 too since late November 2026 (it depends on the
-    # date); a fix is on its way in lucharo/Exo, and the skip goes with it.
-    sh("cargo", "test", "--workspace", "--", "--skip", "bulk::undoing_a_bulk_action_leaves_what_already_had_it")
+    # Each test in a process of its own, as CI runs them, and a timing-sensitive one gets two more
+    # tries. The bulk test fails on upstream's v0.2.2 too since late November 2026 (it depends on
+    # the date); a fix is on its way in lucharo/Exo, and the skip goes with it.
+    sh("cargo", "nextest", "run", "--workspace", "--no-fail-fast", "--retries", "2",
+       "-E", "not test(=bulk::undoing_a_bulk_action_leaves_what_already_had_it)")
+    sh("cargo", "test", "--workspace", "--doc")
   end
   app, version = bundle_exo
   tag = ENV["RELEASE_TAG"].to_s

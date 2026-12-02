@@ -45,6 +45,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - uses: taiki-e/install-action@nextest
+
       - name: Build, sign and notarize
         env:
           RELEASE_TAG: ${{ github.ref_name }}
