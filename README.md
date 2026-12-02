@@ -9,9 +9,13 @@ It talks to Gmail/Outlook directly (no third-party servers!) and uses native tec
   <img alt="Exo's inbox" src=".github/screenshot-light.png">
 </picture>
 
+## This fork
+
+lucharo/Exo builds Exo with its own fixes, signs it with its own Developer ID (team `7V3HZUL435`) and updates from its own releases. It blocks all remote images by default. A `v{version}` tag releases it ([release.yml](.github/workflows/release.yml)), and each new [m1guelpf/Exo](https://github.com/m1guelpf/Exo) release becomes a pull request here ([upstream-sync.yml](.github/workflows/upstream-sync.yml)). Its version is upstream's with the patch times 100 plus a build number: upstream 0.2.2 is 0.2.201, 0.2.202 and so on.
+
 ## Install
 
-1. Download the `.dmg` from the [latest release](https://github.com/m1guelpf/Exo/releases/latest).
+1. Download the `.dmg` from the [latest release](https://github.com/lucharo/Exo/releases/latest).
 2. Open it and drag Exo into Applications.
 
 You'll need to create your own Google sign-in client to use Exo. See below on how to do that (it's free and takes only a minute). Outlook works out of the box.
