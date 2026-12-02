@@ -57,13 +57,17 @@ by_hand() {
 bot=(-c user.name="github-actions[bot]" -c user.email="41898299+github-actions[bot]@users.noreply.github.com")
 git switch --quiet -C "$branch" "origin/$base"
 if ! git "${bot[@]}" merge --no-ff --no-commit "$commit" >/dev/null; then
-  # Upstream's version bump always meets this fork's own version. When the fork changed nothing
-  # else in Cargo.toml, upstream's Cargo.toml and Cargo.lock are taken, and the fork's version
-  # goes back on below.
-  fork_only_version=$(git diff "$(git merge-base "origin/$base" "$commit")" "origin/$base" -- Cargo.toml |
-    grep -E '^[-+][^-+]' | grep -vcE '^[-+]version = ' || true)
+  # Upstream's version bump always meets this fork's own version. A file where the fork changed
+  # nothing but its workspace version lines is taken from upstream, and the fork's version goes
+  # back on below; any other change of the fork's there is a real conflict.
+  merge_base=$(git merge-base "origin/$base" "$commit")
+  version_at() { git show "$1:Cargo.toml" | sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' | head -1; }
+  allowed=$(printf -- '-version = "%s"\n+version = "%s"\n' "$(version_at "$merge_base")" "$(version_at "origin/$base")")
   for file in Cargo.toml Cargo.lock; do
-    if [ "$fork_only_version" = 0 ] && git diff --name-only --diff-filter=U | grep -qx "$file"; then
+    git diff --name-only --diff-filter=U | grep -qx "$file" || continue
+    others=$(git diff "$merge_base" "origin/$base" -- "$file" | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) ' |
+      grep -vxF -e "$allowed" || true)
+    if [ -z "$others" ]; then
       git checkout --quiet --theirs -- "$file"
       git add "$file"
     fi
