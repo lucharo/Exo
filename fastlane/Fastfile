@@ -44,16 +44,19 @@ lane :release do
   # In CI the certificate comes from the secrets into a keychain of its own. On a Mac that holds
   # it, the login keychain has it already.
   certificate = ENV["EXO_CERTIFICATE_P12"].to_s
-  unless certificate.empty?
-    setup_ci(force: true, keychain_name: "exo-release", timeout: 3600)
-    p12 = File.join(Dir.tmpdir, "exo-release.p12")
-    File.binwrite(p12, Base64.decode64(certificate))
-    import_certificate(certificate_path: p12, certificate_password: ENV.fetch("EXO_CERTIFICATE_PASSWORD"),
-                       keychain_name: "exo-release", keychain_password: "")
-    File.delete(p12)
-  end
+  password = ENV["EXO_CERTIFICATE_PASSWORD"].to_s
+  UI.user_error!("EXO_CERTIFICATE_P12 is set without EXO_CERTIFICATE_PASSWORD.") if !certificate.empty? && password.empty?
 
   begin
+    unless certificate.empty?
+      setup_ci(force: true, keychain_name: "exo-release", timeout: 3600)
+      Dir.mktmpdir do |dir|
+        p12 = File.join(dir, "exo-release.p12")
+        File.binwrite(p12, Base64.decode64(certificate))
+        import_certificate(certificate_path: p12, certificate_password: password,
+                           keychain_name: "exo-release", keychain_password: "")
+      end
+    end
     sign(app, IDENTITY, hardened: true)
     signed_by_team!(app)
     notarize_and_staple(app)

@@ -197,7 +197,8 @@ pub(super) fn print(
         |store| async move {
             match store.settings::<exo_store::Settings>().await {
                 Ok(settings) => {
-                    settings.remote_content_blocking == Some(exo_store::RemoteContentBlocking::All)
+                    settings.remote_content_blocking.unwrap_or_default()
+                        == exo_store::RemoteContentBlocking::All
                 }
                 Err(error) => {
                     log::warn!("printing: reading the images setting: {error}");

@@ -8,42 +8,71 @@
 # upstream 0.2.2 is 0.2.201, 0.2.202, … here and upstream 0.2.3 becomes 0.2.301. Every release
 # of the fork is then newer than the one before, which Exo's updater needs.
 #
-# Needs: git, gh (GH_TOKEN), cargo. Set DRY_RUN=1 to stop before anything is pushed or opened.
+# Needs: git, gh (GH_TOKEN), cargo. Set DRY_RUN=1 to stop before anything is pushed or opened;
+# UPSTREAM_TAG and UPSTREAM_URL stand in for upstream's latest release in a test.
 set -euo pipefail
 
 upstream_repo=${UPSTREAM_REPO:-m1guelpf/Exo}
 base=${BASE_BRANCH:-main}
 
-tag=$(gh release view --repo "$upstream_repo" --json tagName --jq .tagName)
+tag=${UPSTREAM_TAG:-$(gh release view --repo "$upstream_repo" --json tagName --jq .tagName)}
 [[ $tag =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "Upstream's latest release $tag isn't vX.Y.Z" >&2; exit 1; }
 version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] * 100 + 1))"
 branch="upstream-sync/$tag"
 
 git fetch --quiet origin "$base"
-git fetch --quiet --no-tags "https://github.com/$upstream_repo.git" "refs/tags/$tag:refs/upstream-sync/$tag"
+git fetch --quiet --no-tags "${UPSTREAM_URL:-https://github.com/$upstream_repo.git}" "refs/tags/$tag:refs/upstream-sync/$tag"
 commit=$(git rev-parse "refs/upstream-sync/$tag^{commit}")
 
 if git merge-base --is-ancestor "$commit" "origin/$base"; then
   echo "$base already has upstream $tag"
   exit 0
 fi
-if [ -n "$(git ls-remote --heads origin "$branch")" ]; then
-  echo "$branch is already open"
+notes="https://github.com/$upstream_repo/releases/tag/$tag"
+body="Merges [$tag]($notes) from $upstream_repo and sets the version to \`$version\`.
+
+Before merging, read what changed upstream (\`git log $base..$branch\`) and run the tests: pull requests a workflow opens don't start CI, so push a commit or run CI by hand. Tag \`v$version\` on \`$base\` after the merge to release it."
+
+open_pr() {
+  gh pr create --base "$base" --head "$branch" --title "Merge upstream $tag" --body "$body"
+}
+
+# A pull request for this release already exists, or was closed on purpose; or its branch was
+# pushed and the pull request never opened, so open it now.
+state=$(gh pr list --head "$branch" --state all --json state --jq '.[0].state // empty')
+if [ -n "$state" ]; then
+  echo "The pull request for $tag is $state"
   exit 0
 fi
-
-notes="https://github.com/$upstream_repo/releases/tag/$tag"
+if [ -n "$(git ls-remote --heads origin "$branch")" ]; then
+  if [ -n "${DRY_RUN:-}" ]; then echo "Would open the missing pull request for $branch"; exit 0; fi
+  open_pr
+  exit 0
+fi
 by_hand() {
   echo "::error title=Merge upstream $tag by hand::$upstream_repo released $tag ($notes), and it can't be merged into $base automatically: $1 Merge $commit into a branch off $base, set the workspace version to $version, and open a pull request."
   exit 1
 }
 
+bot=(-c user.name="github-actions[bot]" -c user.email="41898299+github-actions[bot]@users.noreply.github.com")
 git switch --quiet -C "$branch" "origin/$base"
-if ! git -c user.name="github-actions[bot]" -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \
-  merge --no-ff --no-edit -m "Merge upstream $tag" "$commit"; then
+if ! git "${bot[@]}" merge --no-ff --no-commit "$commit" >/dev/null; then
+  # Upstream's version bump always meets this fork's own version. When the fork changed nothing
+  # else in Cargo.toml, upstream's Cargo.toml and Cargo.lock are taken, and the fork's version
+  # goes back on below.
+  fork_only_version=$(git diff "$(git merge-base "origin/$base" "$commit")" "origin/$base" -- Cargo.toml |
+    grep -E '^[-+][^-+]' | grep -vcE '^[-+]version = ' || true)
+  for file in Cargo.toml Cargo.lock; do
+    if [ "$fork_only_version" = 0 ] && git diff --name-only --diff-filter=U | grep -qx "$file"; then
+      git checkout --quiet --theirs -- "$file"
+      git add "$file"
+    fi
+  done
   conflicts=$(git diff --name-only --diff-filter=U | sed 's/^/`/; s/$/`/' | paste -sd, - | sed 's/,/, /g')
-  git merge --abort
-  by_hand "the merge conflicts in $conflicts."
+  if [ -n "$conflicts" ]; then
+    git merge --abort
+    by_hand "the merge conflicts in $conflicts."
+  fi
 fi
 
 python3 - "$version" <<'PY'
@@ -58,8 +87,7 @@ path.write_text(text[:section] + new)
 PY
 cargo update --workspace --quiet
 git add Cargo.toml Cargo.lock
-git -c user.name="github-actions[bot]" -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \
-  commit --quiet -m "chore: version $version, for upstream $tag"
+git "${bot[@]}" commit --quiet -m "Merge upstream $tag" -m "Sets the version to $version."
 
 if git diff --name-only "origin/$base" HEAD | grep -q '^\.github/workflows/'; then
   by_hand "it changes a workflow, which this workflow's token can't push."
@@ -71,7 +99,4 @@ if [ -n "${DRY_RUN:-}" ]; then
   exit 0
 fi
 git push --quiet origin "$branch"
-gh pr create --base "$base" --head "$branch" --title "Merge upstream $tag" \
-  --body "Merges [$tag]($notes) from $upstream_repo and sets the version to \`$version\`.
-
-Before merging, read what changed upstream (\`git log $base..$branch\`) and run the tests: pull requests a workflow opens don't start CI, so push a commit or run CI by hand. Tag \`v$version\` on \`$base\` after the merge to release it."
+open_pr

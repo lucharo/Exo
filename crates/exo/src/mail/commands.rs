@@ -164,8 +164,12 @@ impl Mail {
             commands::register_folders(&mut self.commands);
         }
         // A draft's images, under `Block all remote images`, until shown.
-        let draft_images = self.account.settings().remote_content_blocking
-            == Some(exo_store::RemoteContentBlocking::All)
+        let draft_images = self
+            .account
+            .settings()
+            .remote_content_blocking
+            .unwrap_or_default()
+            == exo_store::RemoteContentBlocking::All
             && self.compose_can_show_images();
         if let Some(thread) = &self.thread {
             commands::register_thread(

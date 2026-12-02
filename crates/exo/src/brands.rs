@@ -404,7 +404,9 @@ impl Brands {
     /// setting can't be read, nothing is fetched.
     async fn blocked(&self) -> bool {
         match self.store.settings::<Settings>().await {
-            Ok(settings) => settings.remote_content_blocking == Some(RemoteContentBlocking::All),
+            Ok(settings) => {
+                settings.remote_content_blocking.unwrap_or_default() == RemoteContentBlocking::All
+            }
             Err(error) => {
                 log::warn!("reading the images setting: {error}");
                 true
@@ -815,8 +817,9 @@ mod tests {
         )
         .await
         .expect("opens store");
+        // Never chosen: the default, Block all remote images, applies.
         let mut settings = Settings::default();
-        settings.remote_content_blocking = Some(RemoteContentBlocking::All);
+        settings.remote_content_blocking = None;
         store
             .save_settings(&settings)
             .await
@@ -842,7 +845,7 @@ mod tests {
             },
         ];
 
-        // With no cached record and RemoteContentBlocking::All, DNS lookup is skipped.
+        // With no cached record and images blocked by default, DNS lookup is skipped.
         let calls = Arc::new(AtomicUsize::new(0));
         let counted = calls.clone();
         let got = brands
