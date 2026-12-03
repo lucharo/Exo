@@ -1,9 +1,10 @@
 name: Release
 
+# A `v{version}` tag pushed to lucharo/Exo builds, signs and notarizes Exo, then publishes the
+# release that copies of this fork update from. The tag is the decision: there's no approval step.
 on:
-  release:
-    types: [published]
-  workflow_dispatch:
+  push:
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -26,17 +27,31 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check the signing secrets are set
+        env:
+          EXO_CERTIFICATE_P12: ${{ secrets.EXO_CERTIFICATE_P12 }}
+          EXO_CERTIFICATE_PASSWORD: ${{ secrets.EXO_CERTIFICATE_PASSWORD }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          for name in EXO_CERTIFICATE_P12 EXO_CERTIFICATE_PASSWORD APP_STORE_CONNECT_API_KEY_ID APP_STORE_CONNECT_API_KEY_CONTENT APP_STORE_CONNECT_ISSUER_ID; do
+            [ -n "${!name}" ] || { echo "::error::The $name secret is empty"; exit 1; }
+          done
+
       - uses: ruby/setup-ruby@v1.343.0
         with:
           bundler-cache: true
 
       - uses: Swatinem/rust-cache@v2
 
+      - uses: taiki-e/install-action@nextest
+
       - name: Build, sign and notarize
         env:
-          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          EXO_CERTIFICATE_P12: ${{ secrets.EXO_CERTIFICATE_P12 }}
+          EXO_CERTIFICATE_PASSWORD: ${{ secrets.EXO_CERTIFICATE_PASSWORD }}
           APP_STORE_CONNECT_API_KEY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_API_KEY_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
           APP_STORE_CONNECT_API_KEY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -52,9 +67,8 @@ jobs:
             target/release/checksums.txt
 
   attach:
-    name: Attach to the release
+    name: Publish the release
     needs: build
-    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -65,9 +79,14 @@ jobs:
           name: Exo
           path: dist
 
-      - name: Attach Exo's disk image and checksums
+      - name: Publish the release with Exo's disk image and checksums
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" dist/*.dmg dist/checksums.txt
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/*.dmg dist/checksums.txt --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/*.dmg dist/checksums.txt --verify-tag --title "Exo $RELEASE_TAG" --generate-notes
+          fi

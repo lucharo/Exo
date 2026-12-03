@@ -40,8 +40,10 @@ pub use copy::{ALERT_TITLE, Alert, Connection, Dialog, INSTALL_AND_RESTART, NOT_
 use crate::desktop::Launcher;
 use crate::notifications::Notifier;
 
-/// Where Exo's releases are, on GitHub.
-const REPOSITORY: &str = "m1guelpf/Exo";
+/// Where Exo's releases are, on GitHub: this fork's, signed by its own team. An Exo from
+/// m1guelpf/Exo never takes one, nor this one an upstream release, since an update must be signed
+/// by the team that signed the Exo it replaces.
+const REPOSITORY: &str = "lucharo/Exo";
 
 /// Exo as its updates know it: its releases, its bundle, and the Apple silicon disk image a
 /// release carries.

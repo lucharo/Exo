@@ -1,0 +1,31 @@
+name: Upstream sync
+
+# Each morning, a new m1guelpf/Exo release becomes a pull request into this fork's main (or an
+# issue, when it can't be merged automatically). See scripts/upstream-sync.sh.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+
+jobs:
+  sync:
+    if: github.repository == 'lucharo/Exo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Open a pull request for upstream's newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/upstream-sync.sh

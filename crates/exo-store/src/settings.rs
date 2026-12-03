@@ -340,11 +340,13 @@ pub struct PreviousSchedule {
 pub enum RemoteContentBlocking {
     /// `none`: `Show all images`, read receipts included.
     None,
-    /// `reduce-tracking`: `Block all known tracking pixels`. It's Exo's default because, with no
-    /// image proxy, a read receipt would reach the sender straight from your address.
-    #[default]
+    /// `reduce-tracking`: `Block all known tracking pixels`. Only the trackers Exo knows by host
+    /// are blocked, so any other image still tells its sender your address and when you read.
     ReduceTracking,
-    /// `all`: `Block all remote images`, until the images in a message are shown.
+    /// `all`: `Block all remote images`, until the images in a message are shown. It's this
+    /// build's default because, with no image proxy, any remote image reaches its sender straight
+    /// from your address.
+    #[default]
     All,
 }
 
