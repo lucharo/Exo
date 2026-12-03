@@ -30,9 +30,9 @@ desc "Build Exo.app and its disk image, sign both with the Developer ID certific
 lane :release do
   Dir.chdir(ROOT) do
     sh("cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings")
-    # Each test in a process of its own, as CI runs them, and a timing-sensitive one gets two more
-    # tries.
-    sh("cargo", "nextest", "run", "--workspace", "--no-fail-fast", "--retries", "2")
+    # Each test in a process of its own, as CI runs them; flaky tests retry per the release profile
+    # in .config/nextest.toml.
+    sh("cargo", "nextest", "run", "--workspace", "--no-fail-fast", "--profile", "release")
     sh("cargo", "test", "--workspace", "--doc")
   end
   app, version = bundle_exo
