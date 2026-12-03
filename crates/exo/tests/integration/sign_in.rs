@@ -245,13 +245,24 @@ fn param(url: &Url, name: &str) -> String {
 /// Runs frames until `done` holds, without letting egui's virtual clock race ahead of wall time
 /// while waiting on background sign-in or sync work under parallel test load.
 fn run_until(harness: &mut Harness<'_, App>, what: &str, done: impl Fn(&App) -> bool) {
+    assert!(
+        run_within(harness, Duration::from_secs(60), done),
+        "timed out waiting for {what}"
+    );
+}
+
+/// Runs frames as `run_until` does until `done` holds or `limit` passes; says whether it held.
+fn run_within(
+    harness: &mut Harness<'_, App>,
+    limit: Duration,
+    done: impl Fn(&App) -> bool,
+) -> bool {
     let started = Instant::now();
     let mut last_tick = started;
     while !done(harness.state()) {
-        assert!(
-            started.elapsed() < Duration::from_secs(60),
-            "timed out waiting for {what}"
-        );
+        if started.elapsed() >= limit {
+            return false;
+        }
         if last_tick.elapsed() < Duration::from_secs_f64(FRAME) {
             let now = harness.ctx.input(|i| i.time);
             harness.input_mut().time = Some(now);
@@ -263,6 +274,7 @@ fn run_until(harness: &mut Harness<'_, App>, what: &str, done: impl Fn(&App) -> 
         }
         std::thread::sleep(Duration::from_millis(5));
     }
+    true
 }
 
 fn press(harness: &mut Harness<'_, App>, key: Key) {
@@ -2549,12 +2561,28 @@ fn answer_yes(app: &mut Harness<'_, App>) {
             .and_then(exo::Mail::thread)
             .is_some_and(|thread| thread.can_focus_invite())
     });
+    // Under parallel load a Tab can go unanswered (twice on CI, once in 4 local runs of this
+    // file), so press it again while the card still waits for the keyboard.
+    let started = Instant::now();
     press(app, Key::Tab);
-    run_until(app, "the invite card's focus", |app| {
+    while !run_within(app, Duration::from_secs(1), |app| {
         app.mail()
             .and_then(exo::Mail::thread)
             .is_some_and(|thread| thread.invite_focused())
-    });
+    }) {
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "timed out waiting for the invite card's focus"
+        );
+        let waiting = app
+            .state()
+            .mail()
+            .and_then(exo::Mail::thread)
+            .is_some_and(|thread| thread.can_focus_invite());
+        if waiting {
+            press(app, Key::Tab);
+        }
+    }
     press(app, Key::Enter);
     run_until(app, "the RSVP alert", |app| {
         calendar_prompt(app) == Some("RSVP")

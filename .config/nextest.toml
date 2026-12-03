@@ -3,10 +3,11 @@
 [profile.release]
 retries = 2
 
-# Upstream's sign-in invite test races: under load its Tab sometimes never focuses the invite card,
-# so it waits 60 s and panics, while a passing run takes under a second. The test now waits for the
-# card to be focusable and then focused, which made it pass 20 of 20 alone, but in 1 of 4 parallel
-# runs of the sign-in tests the focus still never came. Give it more tries, each stopped after 20 s.
+# Upstream's sign-in invite test raced: under load its Tab sometimes never focused the invite card,
+# so it waited 60 s and panicked, while a passing run takes under a second. The test now presses
+# Tab again while the card waits for the keyboard (8 of 8 parallel runs passed, against 1 in 4
+# failing before); in case it still races on a loaded runner, give it more tries, each stopped
+# after 20 s.
 [[profile.release.overrides]]
 filter = 'test(=sign_in::an_invite_to_a_signed_out_calendar_account_signs_it_in_to_answer)'
 retries = 6
