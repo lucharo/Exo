@@ -2542,11 +2542,19 @@ fn answer_yes(app: &mut Harness<'_, App>) {
     run_until(app, "Add Calendar", |app| {
         add_calendar(app).as_deref() == Some(BEA)
     });
-    // Tab goes to the invite card, which shows once the invitation is read.
+    // Tab goes to the invite card, which takes focus once the invitation is read and its message
+    // is open; the answer alone can be known a frame before Tab can reach the card.
     run_until(app, "the invite card", |app| {
-        app.mail().and_then(exo::Mail::invite_answer).is_some()
+        app.mail()
+            .and_then(exo::Mail::thread)
+            .is_some_and(|thread| thread.can_focus_invite())
     });
     press(app, Key::Tab);
+    run_until(app, "the invite card's focus", |app| {
+        app.mail()
+            .and_then(exo::Mail::thread)
+            .is_some_and(|thread| thread.invite_focused())
+    });
     press(app, Key::Enter);
     run_until(app, "the RSVP alert", |app| {
         calendar_prompt(app) == Some("RSVP")

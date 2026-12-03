@@ -3,9 +3,10 @@
 [profile.release]
 retries = 2
 
-# Upstream's sign-in invite test races: about one run in three on a loaded machine waits for an
-# RSVP alert that never comes and panics after 60 s, while a passing run takes under a second.
-# Give it more tries and stop each try after 20 s.
+# Upstream's sign-in invite test races: under load its Tab sometimes never focuses the invite card,
+# so it waits 60 s and panics, while a passing run takes under a second. The test now waits for the
+# card to be focusable and then focused, which made it pass 20 of 20 alone, but in 1 of 4 parallel
+# runs of the sign-in tests the focus still never came. Give it more tries, each stopped after 20 s.
 [[profile.release.overrides]]
 filter = 'test(=sign_in::an_invite_to_a_signed_out_calendar_account_signs_it_in_to_answer)'
 retries = 6
